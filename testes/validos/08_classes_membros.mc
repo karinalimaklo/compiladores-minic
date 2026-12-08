@@ -4,6 +4,7 @@ struct Vetor {
 };
 
 class Pessoa {
+    public:
     int idade;
     Vetor* posicao;
 };

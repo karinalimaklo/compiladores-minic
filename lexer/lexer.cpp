@@ -151,6 +151,8 @@ const char* nomeToken(TipoToken t) {
         case TipoToken::Ponto:        return "Ponto";
         case TipoToken::Seta:         return "Seta";
         case TipoToken::PalNullptr:   return "PalNullptr";
+        case TipoToken::PalPublic:  return "PalPublic";
+        case TipoToken::PalPrivate: return "PalPrivate";
     }
     return "?";
 }

@@ -132,6 +132,7 @@ const std::unordered_map<std::string, TipoToken>& palavrasChave() {
         {"return", TipoToken::PalRet}, {"this", TipoToken::PalThis},
         {"class", TipoToken::PalClass}, {"struct", TipoToken::PalStruct},
         {"nullptr", TipoToken::PalNullptr}, {"new", TipoToken::PalNew}, {"delete", TipoToken::PalDelete},
+        {"public", TipoToken::PalPublic}, {"private", TipoToken::PalPrivate},
     };
     return tabela;
 }

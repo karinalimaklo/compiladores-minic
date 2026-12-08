@@ -148,7 +148,7 @@ std::unique_ptr<FunctionNode> Parser::parseDeclaracaoFuncao() {
     return std::move(parseCorpoFuncao(tipoRet, idToken, isMetodo));
 }
 
-std::unique_ptr<FunctionNode> Parser::parseCorpoFuncao(DataType tiporet, Token idToken, bool isMetodo) {
+std::unique_ptr<FunctionNode> Parser::parseCorpoFuncao(DataType tiporet, Token idToken, bool isMetodo, MemberVisibility visibilidade) {
     consumir(TipoToken::ColEsquerda, "Erro Sintatico: Esperado '(' apos o nome da funcao.");
     std::vector<Parameter> params;
 
@@ -157,7 +157,7 @@ std::unique_ptr<FunctionNode> Parser::parseCorpoFuncao(DataType tiporet, Token i
     }
     consumir(TipoToken::ColDireita, "Erro Sintatico:  Esperado ')' apos a lista de parametros.");
     std::unique_ptr<BlockStmtNode> corpo = parseBloco();
-    return std::make_unique<FunctionNode>(tiporet, idToken.lexeme, std::move(params), std::move(corpo), isMetodo);
+    return std::make_unique<FunctionNode>(tiporet, idToken.lexeme, std::move(params), std::move(corpo), isMetodo, visibilidade);
 
 
 }
@@ -178,20 +178,36 @@ std::unique_ptr<StatementNode> Parser::parseDeclaracaoStructClasse() {
     consumir(TipoToken::ChavesEsq, "Erro Sintatico: Esperado '{' para iniciar o corpo da classe ou struct.");
     std::vector<FieldDeclarator> campos;
     std::vector<std::unique_ptr<FunctionNode>> metodos;
-
+    
+    // class começa private; struct começa public.
+    MemberVisibility visibilidadeAtual = isClass ? MemberVisibility::Private : MemberVisibility::Public;
+    
     //Loop para ler todos os atributos internos até encontrar o fechamento de '}'
     while (!checar(TipoToken::ChavesDir) && !fim()) {
+        //Verifica se foi encontrado um modificador de acesso
+        if (match({TipoToken::PalPublic})) {
+            consumir(TipoToken::DoisPontos,"Erro Sintatico: Esperado ':' apos 'public'.");
+            visibilidadeAtual = MemberVisibility::Public;
+            continue;
+        }
+
+        if (match({TipoToken::PalPrivate})) {
+            consumir(TipoToken::DoisPontos,"Erro Sintatico: Esperado ':' apos 'private'.");
+            visibilidadeAtual = MemberVisibility::Private;
+            continue;
+        }
+        
         //Coleta o tipo do atributo (primitivo, ponteiro ou outra classe)
         DataType tipoMembro = mapearTipoBasico();
         
         //Coleta o nome do atributo
         Token nomeMembroToken = consumir(TipoToken::Ident, "Erro Sintatico: Esperado nome para o atributo.");
         if(checar({TipoToken::PontoVirg})) {
-            campos.push_back(FieldDeclarator{tipoMembro, nomeMembroToken.lexeme});
+            campos.push_back(FieldDeclarator{tipoMembro, nomeMembroToken.lexeme, visibilidadeAtual});
             consumir(TipoToken::PontoVirg, "Erro Sintatico: Esperado ';' apos o nome do atributo.");
 
         } else {
-            metodos.push_back(std::move(parseCorpoFuncao(tipoMembro, nomeMembroToken, true)));
+            metodos.push_back(std::move(parseCorpoFuncao(tipoMembro, nomeMembroToken, true, visibilidadeAtual)));
         }        
     }
 

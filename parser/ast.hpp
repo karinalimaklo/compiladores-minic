@@ -222,10 +222,17 @@ public:
     }
 };
 
+//Visibilidade do método/variável
+enum class MemberVisibility {
+    Public,
+    Private
+};
+
 //Atributo interno de uma Struct/Classe
 struct FieldDeclarator {
     DataType tipo;
     std::string nome;
+    MemberVisibility visibilidade;
 };
 
 //Declaração de Struct ou Classe (Ex: struct Nome { campos };)
@@ -349,9 +356,10 @@ public:
     std::vector<Parameter> parametros;
     std::unique_ptr<BlockStmtNode> bloco;
     bool isMetodo;
+    MemberVisibility visibilidade;
 
-    FunctionNode(DataType tipo, std::string nome, std::vector<Parameter> params, std::unique_ptr<BlockStmtNode> corpo, bool isMetodo = false)
-        : tipoRetorno(tipo), nome(std::move(nome)), parametros(std::move(params)), bloco(std::move(corpo)), isMetodo(isMetodo){}
+    FunctionNode(DataType tipo, std::string nome, std::vector<Parameter> params, std::unique_ptr<BlockStmtNode> corpo, bool isMetodo = false, MemberVisibility visibilidade = MemberVisibility::Public)
+        : tipoRetorno(tipo), nome(std::move(nome)), parametros(std::move(params)), bloco(std::move(corpo)), isMetodo(isMetodo), visibilidade(visibilidade){}
     void accept(ASTVisitor* visitor) override { visitor->visit(this); } 
 };
 

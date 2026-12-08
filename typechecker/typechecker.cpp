@@ -109,6 +109,7 @@ void TypeChecker::visit(ProgramNode* node) {
                 throw std::runtime_error("Erro Semantico: Atributo e metodo possuem o mesmo nome na classe '" + structNode->nome + "'.");
             }
             sig.atributos.emplace(campo.nome, campo.tipo);
+            sig.visibilidadeAtributos.emplace(campo.nome, campo.visibilidade);
             sig.tipos.push_back(campo.tipo);
         }
         for (const auto& metodo : structNode->metodos) {
@@ -134,6 +135,7 @@ void TypeChecker::visit(ProgramNode* node) {
                 assinatura.tiposParametros.push_back(param.tipo);
             }
             sig.metodos.emplace(metodo->nome, std::move(assinatura));
+            sig.visibilidadeMetodos.emplace(metodo->nome, metodo->visibilidade);
         }
         m_tabClasses[structNode->nome] = std::move(sig);
     }
@@ -163,20 +165,27 @@ void TypeChecker::visit(ProgramNode* node) {
     validarTipoDeclarado(node->funcaoMain->tipoRetorno, "retorno da funcao main", false);
     m_tabFuncoes[node->funcaoMain->nome] = sigMain;
 
+    // Verifica os corpos das funções globais.
+    m_classeAtual.clear();
+
     //Checagem do corpo de cada função/main
     //Como o compilador já conhece todas as funções e structs, pode-se entrar no corpo de cada uma para validar os comandos reais
     for (const auto& func : node->funcoes) {
         func->accept(this); //Visita e checa o corpo de cada função individualmente
     }
     for (const auto& classe : node->classes_structs){
+
+        auto classe_temp = static_cast<StructClassDeclStmtNode*>(classe.get());
+        m_classeAtual = classe_temp->nome;
         m_tabVariaveis.entrarEscopo();
-        auto classe_temp = static_cast<StructClassDeclStmtNode*> (classe.get());
         m_tabVariaveis.inserir("this", DataType{DataTypeKind::Class, classe_temp->nome, 1});
         for(const auto& metodo : classe_temp->metodos) {
             metodo->accept(this);
         }
         m_tabVariaveis.sairEscopo();
     }
+    // Verifica a main.
+    m_classeAtual.clear();
     node->funcaoMain->accept(this); //Visita e checa o corpo da main
 }
 
@@ -234,13 +243,24 @@ void TypeChecker::visit(IdentifierNode* node) {
     //Busca a variável na tabela de símbolos local/global gerenciada por escopos
     auto encontrado = m_tabVariaveis.buscar(node->nome);
     
-    //Se a busca retornar std::nullopt, significa que a variável não foi declarada
-    if (!encontrado.has_value()) {
-        throw std::runtime_error("Erro Semantico: Variavel '" + node->nome + "' nao foi declarada neste escopo.");
-    }
-    
     //Propaga o tipo correto encontrado na memória para o nó pai
-    m_tipoExprAtual = encontrado.value();
+    if (encontrado.has_value()) {
+        m_tipoExprAtual = encontrado.value();
+        return;
+    }
+    //Se estamos dentro de um método, procura um atributo da classe atual, como se fosse this->atributo.
+    if (!m_classeAtual.empty()) {
+        auto itClasse = m_tabClasses.find(m_classeAtual);
+        if (itClasse != m_tabClasses.end()) {
+            auto itAtributo = itClasse->second.atributos.find(node->nome);
+            if (itAtributo != itClasse->second.atributos.end()) {
+                m_tipoExprAtual = itAtributo->second;
+                return;
+            }
+        }
+    }
+    //Se a busca retornar std::nullopt, significa que a variável não foi declarada
+    throw std::runtime_error("Erro Semantico: Variavel '" + node->nome + "' nao foi declarada neste escopo.");   
 }
 
 //Função auxiliar privada para comparar se dois tipos são exatamente iguais
@@ -408,16 +428,30 @@ void TypeChecker::visit(IncDecExprNode* node) {
 
 //Resolve o tipo de uma chamada de função (Ex: foo(expr1, expr2))
 void TypeChecker::visit(FunctionCallExprNode* node) {
-    //Verifica se a função foi declarada globalmente
-    auto it = m_tabFuncoes.find(node->nomeFuncao);
-    if (it == m_tabFuncoes.end()) {
-        throw std::runtime_error("Erro Semantico: Chamada a funcao '" + node->nomeFuncao + "' nao declarada.");
+    const FunctionSignature* assinatura = nullptr;
+
+    //Primeiro verifica se estamos dentro de um método
+    if (!m_classeAtual.empty()) {
+        auto itClasse = m_tabClasses.find(m_classeAtual);
+        if (itClasse != m_tabClasses.end()) {
+            auto itMetodo = itClasse->second.metodos.find(node->nomeFuncao);
+            if (itMetodo != itClasse->second.metodos.end()) {
+                assinatura = &itMetodo->second;
+            }
+        }
     }
 
-    const FunctionSignature& sig = it->second;
-
+    //Se não encontrou um método, procura uma função global
+    if (assinatura == nullptr) {
+        auto itFuncao = m_tabFuncoes.find(node->nomeFuncao);
+        if (itFuncao == m_tabFuncoes.end()) {
+            throw std::runtime_error("Erro Semantico: Chamada a funcao ou metodo '" + node->nomeFuncao + "' nao declarada.");
+        }
+        assinatura = &itFuncao->second;
+    }
+    
     //Verifica se a quantidade de argumentos fornecida está correta
-    if (node->argumentos.size() != sig.tiposParametros.size()) {
+    if (node->argumentos.size() != assinatura->tiposParametros.size()) {
         throw std::runtime_error("Erro Semantico: Numero incorreto de argumentos na chamada da funcao '" + node->nomeFuncao + "'.");
     }
 
@@ -425,7 +459,7 @@ void TypeChecker::visit(FunctionCallExprNode* node) {
     for (size_t i = 0; i < node->argumentos.size(); ++i) {
         node->argumentos[i]->accept(this); //Calcula o tipo do argumento e salva em m_tipoExprAtual
         DataType tipoArg = m_tipoExprAtual;
-        DataType tipoParamEsperado = sig.tiposParametros[i];
+        DataType tipoParamEsperado = assinatura->tiposParametros[i];
 
         if (!tiposSaoIguais(tipoArg, tipoParamEsperado)) {
             throw std::runtime_error("Erro Semantico: Tipo incompativel no argumento " + std::to_string(i + 1) + " da chamada de '" + node->nomeFuncao + "'.");
@@ -433,7 +467,7 @@ void TypeChecker::visit(FunctionCallExprNode* node) {
     }
 
     //O tipo resultante da chamada inteira é o tipo de retorno que a função promete entregar
-    m_tipoExprAtual = sig.tipoRetorno;
+    m_tipoExprAtual = assinatura->tipoRetorno;
 }
 
 //Resolve o tipo de um acesso a campo (Ex: objeto.campo ou ponteiro->campo)
@@ -471,12 +505,24 @@ void TypeChecker::visit(MemberAccessExprNode* node) {
         if (itAtributo == sigClasse.atributos.end()) { //
             throw std::runtime_error("Erro Semantico: O membro '" + node->nomeMembro + "' nao existe na classe/struct '" + tipoObjeto.name + "'.");
         } 
+
+        // Consulta a visibilidade do atributo.
+        auto itVisibilidade = sigClasse.visibilidadeAtributos.find(node->nomeMembro);
+        if (itVisibilidade->second == MemberVisibility::Private && m_classeAtual != tipoObjeto.name) {
+            throw std::runtime_error("Erro Semantico: Tentativa de acessar o atributo privado '" + node->nomeMembro + "' da classe '" + tipoObjeto.name + "'.");
+        }
+
         m_tipoExprAtual = itAtributo->second;
     }   else {
             auto itMetodo = sigClasse.metodos.find(node->nomeMembro);
                 if(itMetodo == sigClasse.metodos.end()) {
                     throw std::runtime_error("Erro Semantico: O membro '" + node->nomeMembro + "' nao existe na classe/struct '" + tipoObjeto.name + "'.");
                 } else {
+                    // Consulta a visibilidade do método.
+                    auto itVisibilidade = sigClasse.visibilidadeMetodos.find(node->nomeMembro);
+                    if (itVisibilidade->second == MemberVisibility::Private && m_classeAtual != tipoObjeto.name) {
+                        throw std::runtime_error("Erro Semantico: Tentativa de acessar o metodo privado '" + node->nomeMembro + "' da classe '" + tipoObjeto.name + "'.");
+                    }
                     const FunctionSignature assinatura = itMetodo->second;
                     if(assinatura.tiposParametros.size() != node->metodo->argumentos.size()) {
                         throw std::runtime_error("Erro Semantico: Numero incorreto de argumentos na chamada do metodo '" + node->metodo->nomeFuncao + "'.");

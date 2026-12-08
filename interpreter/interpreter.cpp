@@ -75,7 +75,35 @@ void Interpreter::visit(LiteralNode* node) {
 
 //Busca o valor da variável armazenada no escopo
 void Interpreter::visit(IdentifierNode* node) {
-    m_ultimoValorExpr = m_env.obter(node->nome);
+
+    //Primeiro procura uma variável local, parâmetro ou variável global
+    try {
+        m_ultimoValorExpr = m_env.obter(node->nome);
+        return;
+    } catch (const RuntimeException&) {
+        //Se não encontrou, tenta procurar como atributo de this
+    }
+
+    try {
+        Value valorThis = m_env.obter("this");
+        if (std::holds_alternative<std::shared_ptr<ObjectValue>>(valorThis)) {
+            auto objeto = std::get<std::shared_ptr<ObjectValue>>(valorThis);
+            if (objeto) {
+                auto campo = objeto->campos.find(node->nome);
+                if (campo != objeto->campos.end()) {
+                    if (!campo->second) {
+                        throw RuntimeException("Erro de Execucao: campo sem celula de armazenamento.");
+                    }
+                    m_ultimoValorExpr = campo->second->valor;
+                    return;
+                }
+            }
+        }
+
+    } catch (const RuntimeException&) {
+        //Não existe um this disponível neste contexto
+    }
+    throw RuntimeException("Erro de Execucao: Variavel '" + node->nome + "' nao foi encontrada na memoria.");
 }
 
 //Avalia operações aritméticas, relacionais e lógicas
@@ -276,7 +304,31 @@ std::shared_ptr<Celula> Interpreter::resolverLValue(ExpressionNode* node) {
     }
     // Caso 1: identificador simples (Ex: x)
     if (auto idNode = dynamic_cast<IdentifierNode*>(node)) {
-        return m_env.resolver(idNode->nome);
+        //Primeiro tenta resolver como variável local/global
+        try {
+            return m_env.resolver(idNode->nome);
+        } catch (const RuntimeException&) {
+            //Se não encontrou, tenta resolver como atributo de this
+        }
+        try {
+            Value valorThis = m_env.obter("this");
+            if (std::holds_alternative<std::shared_ptr<ObjectValue>>(valorThis)) {
+                auto objeto = std::get<std::shared_ptr<ObjectValue>>(valorThis);
+                if (objeto) {
+                    auto campo = objeto->campos.find(idNode->nome);
+                    if (campo != objeto->campos.end()) {
+                        if (!campo->second) {
+                            throw RuntimeException("Erro de Execucao: campo sem celula de armazenamento.");
+                        }
+                        return campo->second;
+                    }
+                }
+            }
+
+        } catch (const RuntimeException&) {
+            //Não existe um this disponível ou o atributo não foi encontrado
+        }
+        throw RuntimeException("Erro de Execucao: Variavel '" + idNode->nome + "' nao declarada.");
     }
 
     // Caso 2: acesso a campo (objeto.campo ou ponteiro->campo)
@@ -408,6 +460,51 @@ void Interpreter::visit(IncDecExprNode* node) {
 
 //Chamada de função: aloca escopo local, passa parâmetros por valor e executa o corpo
 void Interpreter::visit(FunctionCallExprNode* node) {
+    
+    std::shared_ptr<ObjectValue> objetoThis = nullptr;
+    //Tenta recuperar o objeto this, caso estejamos dentro de um método
+    try {
+        Value valorThis = m_env.obter("this");
+        if (std::holds_alternative<std::shared_ptr<ObjectValue>>(valorThis)) {
+            objetoThis = std::get<std::shared_ptr<ObjectValue>>(valorThis);
+        }
+
+    } catch (const RuntimeException&) {
+        //Estamos fora de um método
+    }
+    //Se existe um this, procura um método da classe atual
+    if (objetoThis) {
+        FunctionNode* metodo = buscarMetodo(objetoThis->nomeClasse, node->nomeFuncao);
+        if (metodo != nullptr) {
+            std::vector<Value> valoresArgs;
+            for (auto& arg : node->argumentos) {
+                arg->accept(this);
+                valoresArgs.push_back(m_ultimoValorExpr);
+            }
+            if (valoresArgs.size() != metodo->parametros.size()) {
+                throw RuntimeException(
+                    "Erro de Execucao: Numero incorreto de argumentos no metodo '" +
+                    node->nomeFuncao + "'."
+                );
+            }
+            m_env.entrarEscopo();
+            try {
+
+                m_env.definir("this", objetoThis);
+                for (size_t i = 0; i < metodo->parametros.size(); ++i) {
+                    m_env.definir(metodo->parametros[i].nome, valoresArgs[i]);
+                }
+                metodo->accept(this);
+                m_env.sairEscopo();
+                return;
+            } catch (...) {
+                m_env.sairEscopo();
+                throw;
+            }
+        }
+    }
+
+    // Caso não seja um método, procura uma função global
     auto it = m_funcoes.find(node->nomeFuncao);
     if(it == m_funcoes.end()) {
         throw RuntimeException("Erro de Execucao: Funcao nao declarada: " + node->nomeFuncao);
@@ -421,16 +518,21 @@ void Interpreter::visit(FunctionCallExprNode* node) {
         arg->accept(this);
         valoresArgs.push_back(m_ultimoValorExpr);
     }
-
+    if (valoresArgs.size() != func->parametros.size()) {
+        throw RuntimeException("Erro de Execucao: Numero incorreto de argumentos na funcao '" + node->nomeFuncao + "'.");
+    }
     //Entra no escopo da nova função e atribui os parâmetros
     m_env.entrarEscopo();
-    for(size_t i = 0; i < func->parametros.size(); ++i) {
-        m_env.definir(func->parametros[i].nome, valoresArgs[i]);
+    try {
+        for (size_t i = 0; i < func->parametros.size(); ++i) {
+            m_env.definir(func->parametros[i].nome, valoresArgs[i]);
+        }
+        func->accept(this);
+        m_env.sairEscopo();
+    } catch (...) {
+        m_env.sairEscopo();
+        throw;
     }
-
-    //Executa a função
-    func->accept(this);
-    m_env.sairEscopo();
 }
 FunctionNode* Interpreter::buscarMetodo(const std::string& nomeClasse, const std::string& nomeMetodo) const {
     auto it = m_classes.find(nomeClasse);

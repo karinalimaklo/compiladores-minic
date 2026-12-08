@@ -3,6 +3,7 @@ struct Interno {
 };
 
 class Externo {
+    public:
     int x;
     Interno dentro;
 

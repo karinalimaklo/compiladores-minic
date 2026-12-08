@@ -19,6 +19,8 @@ struct ClassSignature {
     //Mapeia o nome do atributo interno para o seu respectivo tipo
     std::unordered_map<std::string, DataType> atributos;
     std::unordered_map<std::string, FunctionSignature> metodos;
+    std::unordered_map<std::string, MemberVisibility> visibilidadeAtributos;
+    std::unordered_map<std::string, MemberVisibility> visibilidadeMetodos;
     std::vector<DataType> tipos;
 };
 
@@ -32,6 +34,7 @@ private:
     //Váriaveis de estado do caminhamento
     DataType m_tipoExprAtual;    //Usada para "retornar" o tipo calculado de uma expressão
     DataType m_tipoRetornoAtual; //Guarda qual o tipo de retorno da função que está sendo visitada no momento
+    std::string m_classeAtual; //Guarda qual a classe cujos métodos estão sendo verificados
     int m_profundidadeLacos = 0; //Guarda quantos whiles/fors estão aninhados (0 = nenhum)
     bool sempreRetorna(StatementNode* node); //Usada para validar retorno
     void validarTipoDeclarado(const DataType& tipo, const std::string& contexto, bool permitirVoid) const; //Usada para validar Datatypes
