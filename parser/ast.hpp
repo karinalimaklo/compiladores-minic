@@ -43,7 +43,7 @@ enum class DataTypeKind {
 };
 
 struct DataType { //struct para saber qual o tipo de dado, o nível do ponteiro e o nome da classe se for uma
-    DataTypeKind kind;
+    DataTypeKind kind = DataTypeKind::Int;
     std::string name; //Preenchido se for definido pelo usuário 
     int pointerLevel = 0; //0 = comum, 1 = *, 2 = **, etc.
 };
@@ -112,6 +112,7 @@ public:
 class ExpressionNode : public ASTNode { //Expressões
 public:
     bool isLValue = false;
+    DataType tipo;
     ~ExpressionNode() override = default;
     //herdado: virtual void accept(ASTVisitor* visitor) = 0;
 };
@@ -135,7 +136,9 @@ public:
 class IdentifierNode : public ExpressionNode {
 public:
     std::string nome;
-    explicit IdentifierNode(std::string nome) : nome(std::move(nome)) {}
+    std::string nome_unico;
+    bool eh_campo = false;
+    explicit IdentifierNode(std::string nome, bool eh_campo) : nome(std::move(nome)), eh_campo(std::move(eh_campo)) {}
     void accept(ASTVisitor* visitor) override { visitor->visit(this); } 
 };
 
@@ -167,6 +170,7 @@ public:
 class IncDecExprNode : public ExpressionNode {
 public:
     std::string identificador;
+    std::string id_unico;
     IncDecOp op;
 
     IncDecExprNode(std::string id, IncDecOp op)
@@ -179,9 +183,9 @@ class FunctionCallExprNode : public ExpressionNode {
 public:
     std::string nomeFuncao;
     std::vector<std::unique_ptr<ExpressionNode>> argumentos;
-
-    FunctionCallExprNode(std::string nome, std::vector<std::unique_ptr<ExpressionNode>> args)
-        : nomeFuncao(std::move(nome)), argumentos(std::move(args)) {}
+    bool eh_metodo;
+    FunctionCallExprNode(std::string nome, std::vector<std::unique_ptr<ExpressionNode>> args, bool eh_metodo)
+        : nomeFuncao(std::move(nome)), argumentos(std::move(args)), eh_metodo(std::move(eh_metodo)) {}
     void accept(ASTVisitor* visitor) override { visitor->visit(this); } 
 };
 
@@ -202,10 +206,10 @@ public:
 
 class NewExprNode : public ExpressionNode {
 public:
-    DataType tipo;
+    DataType tipo_result;
     std::vector<std::unique_ptr<ExpressionNode>> parametros;
 
-    NewExprNode(DataType tipo_temp, std::vector<std::unique_ptr<ExpressionNode>> param) : tipo(tipo_temp), parametros(std::move(param)){};
+    NewExprNode(DataType tipo_temp, std::vector<std::unique_ptr<ExpressionNode>> param) : tipo_result(tipo_temp), parametros(std::move(param)){};
 
     void accept(ASTVisitor* visitor) override {visitor->visit(this);}
 };
@@ -262,6 +266,7 @@ public:
 //Declaração de variável única
 struct VariableDeclarator {
     std::string nome;
+    std::string nome_unico;
     std::unique_ptr<ExpressionNode> inicializador; //Pode ser nullptr caso não venha com "="
 };
 
@@ -346,6 +351,7 @@ public:
 struct Parameter {
     DataType tipo;
     std::string nome;
+    std::string nome_unico;
 };
 
 //Definição e declaração de funções

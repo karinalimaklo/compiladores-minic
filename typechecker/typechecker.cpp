@@ -198,14 +198,14 @@ void TypeChecker::visit(FunctionNode* node) {
     m_tabVariaveis.entrarEscopo();
 
     //Insere todos os parâmetros na tabela de símbolos local
-    for (const auto& param : node->parametros) {
+    for (auto& param : node->parametros) {
         //Tenta inserir o parâmetro no escopo atual
-        bool inserido = m_tabVariaveis.inserir(param.nome, param.tipo);
-        
+        auto inserido = m_tabVariaveis.inserir(param.nome, param.tipo);
         //Se retornar false, significa que o usuário declarou dois parâmetros com o mesmo nome (ex: foo(int x, int x))
         if (!inserido) {
             throw std::runtime_error("Erro Semantico: Redefinicao do parametro '" + param.nome + "' na funcao '" + node->nome + "'.");
         }
+        param.nome_unico = inserido.value();
     }
 
     //Se a função possuir um corpo, o Visitor checará o bloco recursivamente
@@ -236,6 +236,7 @@ void TypeChecker::visit(StructClassDeclStmtNode* node) {
 void TypeChecker::visit(LiteralNode* node) {
     //O tipo do literal foi anotado pelo parser e é propagado diretamente para cima
     m_tipoExprAtual = node->tipoLiteral;
+    node->tipo = m_tipoExprAtual;
 }
 
 //Resolve o tipo no uso de uma variável simples (Ex: x = 10; ou retornar x;)
@@ -245,7 +246,9 @@ void TypeChecker::visit(IdentifierNode* node) {
     
     //Propaga o tipo correto encontrado na memória para o nó pai
     if (encontrado.has_value()) {
-        m_tipoExprAtual = encontrado.value();
+        m_tipoExprAtual = (encontrado.value()).tipo;
+        node->nome_unico = (encontrado.value()).nome_unico;
+        node->tipo = m_tipoExprAtual;
         return;
     }
     //Se estamos dentro de um método, procura um atributo da classe atual, como se fosse this->atributo.
@@ -255,6 +258,8 @@ void TypeChecker::visit(IdentifierNode* node) {
             auto itAtributo = itClasse->second.atributos.find(node->nome);
             if (itAtributo != itClasse->second.atributos.end()) {
                 m_tipoExprAtual = itAtributo->second;
+                node->eh_campo = true;
+                node->tipo = m_tipoExprAtual;
                 return;
             }
         }
@@ -352,6 +357,7 @@ void TypeChecker::visit(BinaryExprNode* node) {
             break;
         }
     }
+    node->tipo = m_tipoExprAtual;
 }
 
 //Resolve o tipo de Operações Unárias (Ex: !fator, -fator, &fator, *fator)
@@ -405,6 +411,7 @@ void TypeChecker::visit(UnaryExprNode* node) {
             break;
         }
     }
+    node->tipo = m_tipoExprAtual;
 }
 
 //Resolve o tipo de incremento e decremento (Ex: id++, id--)
@@ -415,15 +422,17 @@ void TypeChecker::visit(IncDecExprNode* node) {
         throw std::runtime_error("Erro Semantico: Variavel '" + node->identificador + "' nao declarada.");
     }
 
-    DataType tipoVar = encontrado.value();
+    auto tipoVar = encontrado.value();
 
     //Incremento e decremento só fazem sentido em variáveis numéricas puras
-    if (tipoVar.kind != DataTypeKind::Int || tipoVar.pointerLevel > 0) {
+    if (tipoVar.tipo.kind!= DataTypeKind::Int || tipoVar.tipo.pointerLevel > 0) {
         throw std::runtime_error("Erro Semantico: Operadores '++' e '--' exigem uma variavel numerica comum.");
     }
 
     //O tipo resultante da expressão id++ é o próprio tipo da variável
-    m_tipoExprAtual = tipoVar;
+    m_tipoExprAtual = tipoVar.tipo;
+    node->id_unico = tipoVar.nome_unico;
+    node->tipo = m_tipoExprAtual;
 }
 
 //Resolve o tipo de uma chamada de função (Ex: foo(expr1, expr2))
@@ -468,6 +477,7 @@ void TypeChecker::visit(FunctionCallExprNode* node) {
 
     //O tipo resultante da chamada inteira é o tipo de retorno que a função promete entregar
     m_tipoExprAtual = assinatura->tipoRetorno;
+    node->tipo = m_tipoExprAtual;
 }
 
 //Resolve o tipo de um acesso a campo (Ex: objeto.campo ou ponteiro->campo)
@@ -540,6 +550,7 @@ void TypeChecker::visit(MemberAccessExprNode* node) {
 
         }
     }
+    node->tipo = m_tipoExprAtual;
 }
     //Verifica se o campo/atributo existe dentro da definição da classe
     //O tipo resultante da expressão inteira de acesso é o tipo do próprio campo consultado
@@ -593,7 +604,7 @@ void TypeChecker::visit(VariableDeclStmtNode* node) {
     validarTipoDeclarado(node->tipoBasico, "declaracao de variavel", false);
 
     //Processa cada um dos declaradores da linha (Ex: int a = 2, b;)
-    for (const auto& decl : node->declaradores) {
+    for (auto& decl : node->declaradores) {
         
         //Se houver uma expressão de inicialização (Ex: = 10)
         if (decl.inicializador) {
@@ -607,10 +618,11 @@ void TypeChecker::visit(VariableDeclStmtNode* node) {
         }
 
         //Insere a nova variável com o seu tipo no escopo atual da tabela de símbolos
-        bool inserido = m_tabVariaveis.inserir(decl.nome, node->tipoBasico);
+        auto inserido = m_tabVariaveis.inserir(decl.nome, node->tipoBasico);
         if (!inserido) {
             throw std::runtime_error("Erro Semantico: Redefinicao da variavel '" + decl.nome + "' no mesmo escopo.");
         }
+        decl.nome_unico = inserido.value();
     }
 }
 
@@ -706,26 +718,26 @@ void TypeChecker::visit(ReturnStmtNode* node) {
 }
 
 void TypeChecker::visit(NewExprNode* node) {
-    validarTipoDeclarado(node->tipo, "declaracao de variavel", false);
-    ClassSignature sig_temp = m_tabClasses[node->tipo.name];
+    validarTipoDeclarado(node->tipo_result, "declaracao de variavel", false);
+    ClassSignature sig_temp = m_tabClasses[node->tipo_result.name];
     size_t qtd_atributos = sig_temp.atributos.size();
-    if(node->tipo.kind != DataTypeKind::Class) {
-        throw std::runtime_error("Erro Semantico: Utilização de construtor em ponteiro para tipo literal  '" + node->tipo.name + "'.");
+    if(node->tipo_result.kind != DataTypeKind::Class) {
+        throw std::runtime_error("Erro Semantico: Utilização de construtor em ponteiro para tipo literal  '" + node->tipo_result.name + "'.");
 
     }
-    if (node->tipo.pointerLevel > 0) {
+    if (node->tipo_result.pointerLevel > 0) {
         if(node->parametros.size() > 1) {
-            throw std::runtime_error("Erro Semantico: Numero incorreto de argumentos no construtor de  '" + node->tipo.name + "'.");  
+            throw std::runtime_error("Erro Semantico: Numero incorreto de argumentos no construtor de  '" + node->tipo_result.name + "'.");  
         } else if(node->parametros.size() == 1) {
             node->parametros[0]->accept(this);
             DataType tipoArg = m_tipoExprAtual;
-            if (!tiposSaoIguais(tipoArg, node->tipo)) {
-                throw std::runtime_error("Erro Semantico: Tipo incompativel no argumento " + std::to_string(1) + " do construtor de '" + node->tipo.name + "'.");
+            if (!tiposSaoIguais(tipoArg, node->tipo_result)) {
+                throw std::runtime_error("Erro Semantico: Tipo incompativel no argumento " + std::to_string(1) + " do construtor de '" + node->tipo_result.name + "'.");
             }
         } 
     } else {
         if (node->parametros.size() != qtd_atributos ) {
-        throw std::runtime_error("Erro Semantico: Numero incorreto de argumentos no construtor de  '" + node->tipo.name + "'.");
+        throw std::runtime_error("Erro Semantico: Numero incorreto de argumentos no construtor de  '" + node->tipo_result.name + "'.");
         }
 
         //Avalia e valida o tipo de cada argumento passado recursivamente
@@ -735,12 +747,13 @@ void TypeChecker::visit(NewExprNode* node) {
             DataType tipo_esperado = sig_temp.tipos[i];
 
             if (!tiposSaoIguais(tipoArg, tipo_esperado)) {
-                throw std::runtime_error("Erro Semantico: Tipo incompativel no argumento " + std::to_string(i + 1) + " do construtor de '" + node->tipo.name + "'.");
+                throw std::runtime_error("Erro Semantico: Tipo incompativel no argumento " + std::to_string(i + 1) + " do construtor de '" + node->tipo_result.name + "'.");
             }
         }
     }
 
-    m_tipoExprAtual = DataType{node->tipo.kind, node->tipo.name, (node->tipo.pointerLevel)+1 };
+    m_tipoExprAtual = DataType{node->tipo_result.kind, node->tipo_result.name, (node->tipo_result.pointerLevel)+1 };
+    node->tipo = m_tipoExprAtual;
 
 }
 
