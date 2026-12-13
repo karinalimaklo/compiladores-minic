@@ -16,7 +16,7 @@ enum class Operation {
     Label,
     Param, Call, Return,
     AddrOf, Load, Store,
-    FieldLoad, FieldStore, New
+    FieldLoad, FieldStore, New, Delete
     
 }; 
 enum class OpType {
@@ -63,7 +63,7 @@ public:
     bool registrar_simbolo(std::string nome, DataType tipo, SymbolType especie);
     bool tornar_marcado(std::string nome);
     bool registrar_param(std::string nome, DataType tipo);
-    const std::string& ler_nome_funcao();
+    const std::string& ler_nome_funcao() const;
     const Symbol* ler_simbolo(std::string nome) const;
     const std::vector<quadruple>& ler_quadrupla() const;
     const std::vector<Parametro>& get_parametros() const;

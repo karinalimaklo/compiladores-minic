@@ -604,4 +604,16 @@ void TacGenerator::visit(NewExprNode* node) {
 }
 
 void TacGenerator::visit(DeleteStmtNode* node) {
+    
+    if (node == nullptr || node->expressao == nullptr) {
+        throw std::runtime_error("Erro do gerador TAC: comando delete sem expressao.");
+    }
+
+    //Avalia a expressao que representa o ponteiro
+    node->expressao->accept(this);
+    //Guarda o operando que contem o ponteiro
+    Operand ponteiro = ultimo_endereco;
+    
+    //Emite a instrucao de desalocacao
+    funcao_atual->inserir_quad(quadruple{Operation::Delete, ponteiro, {}, {}});
 }

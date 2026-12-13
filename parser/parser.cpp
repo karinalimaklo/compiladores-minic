@@ -365,7 +365,7 @@ std::unique_ptr<StatementNode> Parser::parseDeclaracaoVariavel() {
             inicializador = parseExpressao();
         }
         
-        dees.push_back(VariableDeclarator{idToken.lexeme, std::move(inicializador)});
+        dees.push_back(VariableDeclarator{idToken.lexeme, "" ,std::move(inicializador)});
     } while (match({TipoToken::Virg}));
 
     consumir(TipoToken::PontoVirg, "Erro Sintatico: Esperado ';' apos a declaracao de variavel(is).");
@@ -518,7 +518,7 @@ std::unique_ptr<ExpressionNode> Parser::parseFator() {
         return std::make_unique<LiteralNode>(DataType{DataTypeKind::Void, "", 1}, "nullptr");
     }
     if (match({TipoToken::PalThis})) {
-        return parseAcessoMembro(std::make_unique<IdentifierNode>("this"));
+        return parseAcessoMembro(std::make_unique<IdentifierNode>("this", false));
     }
     if(match({TipoToken::PalNew})) {
         DataType tipo_temp = mapearTipoBasico();
@@ -570,7 +570,7 @@ std::unique_ptr<ExpressionNode> Parser::parseFator() {
                 args = parseArgumentos();
             }
             consumir(TipoToken::ColDireita, "Erro Sintatico: Esperado ')' apos os argumentos da funcao.");
-            nodoBase = std::make_unique<FunctionCallExprNode>(idToken.lexeme, std::move(args));
+            nodoBase = std::make_unique<FunctionCallExprNode>(idToken.lexeme, std::move(args), false);
         }
         //Subregra: incremento ::= identificador "++" | identificador "--"
         else if (match({TipoToken::PlusPLus})) {
@@ -581,7 +581,7 @@ std::unique_ptr<ExpressionNode> Parser::parseFator() {
         }
         //Caso base: Identificador puro (Uso de variável simples)
         else {
-            nodoBase = std::make_unique<IdentifierNode>(idToken.lexeme);
+            nodoBase = std::make_unique<IdentifierNode>(idToken.lexeme, false);
             nodoBase->isLValue = true;
         }
 
@@ -612,7 +612,7 @@ std::unique_ptr<ExpressionNode> Parser::parseAcessoMembro(std::unique_ptr<Expres
                 args = parseArgumentos();
             }
             consumir(TipoToken::ColDireita, "Erro Sintatico: Esperado ')' apos os argumentos da funcao.");
-            nodoBase = std::make_unique<FunctionCallExprNode>(membroToken.lexeme, std::move(args));
+            nodoBase = std::make_unique<FunctionCallExprNode>(membroToken.lexeme, std::move(args), false);
             }
         //Cria o nó de acesso empilhando a expressão anterior como a subárvore da esquerda
         expr = std::make_unique<MemberAccessExprNode>(std::move(expr), membroToken.lexeme, std::move(nodoBase), isArrow, isMetodo);

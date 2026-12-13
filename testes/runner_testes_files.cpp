@@ -64,12 +64,24 @@ bool testarArquivo(const std::string& caminhoArquivo, Expectativa expectativa) {
 
         // 4. PIPELINE - INTERPRETER 
         if (expectativa == Expectativa::Valido || expectativa == Expectativa::ErroRuntime) {
-            Interpreter interpretador;
             
-            interpretador.executar(ast.get()); 
-            
-            std::cout << "[ OK ] Executou com Sucesso (Codigo Valido e Rodando): " << caminhoArquivo << "\n";
-            return true;
+            if (expectativa == Expectativa::Valido) {
+
+                Interpreter interpretador;
+                interpretador.executar(ast.get());
+                std::cout << "[ OK ] Executou com Sucesso: " << caminhoArquivo << "\n";
+
+                return true;
+            }
+
+            if (expectativa == Expectativa::ErroRuntime) {
+
+                Interpreter interpretador;
+                interpretador.executar(ast.get());
+                std::cout << "[FAIL] O programa terminou normalmente, " << "mas deveria gerar um erro de runtime: " << caminhoArquivo << "\n";
+
+                return false;
+            }
         }
 
     } 

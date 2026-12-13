@@ -21,7 +21,7 @@ set(LEXER_SOURCES
     lexer/util.cpp
 )
 
-# 2. Mapear os arquivos do Parser
+# 2. Mapear os arquivos
 set(PARSER_SOURCES
     parser/parser.cpp
 )
@@ -36,12 +36,25 @@ set(INTERPRETER_SOURCES
     interpreter/interpreter.cpp
 )
 
+set(TAC_GENERATOR_SOURCES
+    tac_generator/tac.cpp
+    tac_generator/programa_tac.cpp
+    tac_generator/tac_generator.cpp
+    tac_generator/tac_printer.cpp
+)
+
+set(TAC_INTERPRETER_SOURCES
+    tac_interpreter/tac_interpreter.cpp
+)
+
 # 3. Criar a biblioteca estática com o compilador completo
 add_library(compiler_core STATIC 
     ${LEXER_SOURCES} 
     ${PARSER_SOURCES}
     ${TYPECHECKER_SOURCES}
     ${INTERPRETER_SOURCES}
+    ${TAC_GENERATOR_SOURCES}
+    ${TAC_INTERPRETER_SOURCES}
 )
 
 # Indicar onde procurar as pastas de cabeçalhos (.hpp)
@@ -49,6 +62,9 @@ target_include_directories(compiler_core PUBLIC
     lexer 
     parser
     typechecker
+    interpreter
+    tac_generator
+    tac_interpreter
 )
 
 # 4. Criar o executável da sua Suite de Testes
@@ -58,3 +74,41 @@ add_executable(runner_testes
 
 # Linkar o executável com o compilador
 target_link_libraries(runner_testes PRIVATE compiler_core)
+
+add_executable(testes_tac_interpreter
+    testes/tac_interpreter/testes_tac_interpreter.cpp
+)
+
+target_link_libraries(testes_tac_interpreter PRIVATE compiler_core)
+
+# Runner de integracao TAC
+add_executable(runner_tac_interpreter
+    testes/tac_interpreter/runner_tac_interpreter.cpp
+)
+
+target_link_libraries(runner_tac_interpreter PRIVATE compiler_core)
+
+target_compile_definitions(
+    runner_tac_interpreter
+    PRIVATE
+    TAC_TESTES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testes/tac_interpreter/casos"
+)
+
+# Testes
+enable_testing()
+
+add_test(
+    NAME testes_tac_interpreter
+    COMMAND testes_tac_interpreter
+)
+
+add_test(
+    NAME runner_tac_interpreter
+    COMMAND runner_tac_interpreter
+)
+
+set_tests_properties(
+    runner_tac_interpreter
+    PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+)

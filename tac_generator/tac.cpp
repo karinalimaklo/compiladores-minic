@@ -37,7 +37,7 @@ bool TAC::registrar_param(std::string nome, DataType tipo) {
     return true;
 
 }
-const std::string& TAC::ler_nome_funcao() {
+const std::string& TAC::ler_nome_funcao() const {
     return nome_funcao;
 }
 const Symbol* TAC::ler_simbolo(std::string nome) const {

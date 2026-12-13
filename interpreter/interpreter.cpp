@@ -772,52 +772,78 @@ void Interpreter::visit(ExpressionStmtNode* node) {
     }
 }
 
+
 void Interpreter::visit(NewExprNode* node) {
-    auto cel_var = std::make_shared<Celula>();
-    std::shared_ptr<ObjectValue> val_temp = nullptr;
-    auto it = m_classes.find(node->tipo.name);
 
-    if (node->tipo.pointerLevel == 0) {
-        val_temp = criarInstanciaObjeto(node->tipo.name);
+    if (!node) {
+        throw RuntimeException("Erro de Execucao: expressao new invalida.");
+    }
 
-        if (!node->parametros.empty()) {
-            if (it == m_classes.end()) {
-                throw RuntimeException("Erro de Execucao: classe nao encontrada.");
-            }
+    //A celula representa a memoria alocada dinamicamente
+    auto celulaAlocada = std::make_shared<Celula>();
 
-            if (node->parametros.size() != it->second->campos.size()) {
-                throw RuntimeException("Erro de Execucao: quantidade de inicializadores invalida.");
-            }
+    //Caso 1: new Pessoa{...}
+    //Aloca um objeto e armazena o objeto dentro da celula.
+    if (node->tipo_result.pointerLevel == 0) {
 
-            size_t i = 0;
-
-            for (const auto& campo : it->second->campos) {
-                node->parametros[i]->accept(this);
-                auto campoObj = val_temp->campos.find(campo.nome);
-
-                if (campoObj == val_temp->campos.end() || !campoObj->second) {
-                    throw RuntimeException("Erro de Execucao: campo sem armazenamento.");
-                }
-
-                campoObj->second->valor = m_ultimoValorExpr;
-                ++i;
-            }
+        if (node->tipo_result.kind != DataTypeKind::Class) {
+            throw RuntimeException("Erro de Execucao: new exige uma classe ou struct.");
         }
 
-        cel_var->valor = val_temp;
+        auto it = m_classes.find(node->tipo_result.name);
 
-    } else {
+        if (it == m_classes.end()) {
+            throw RuntimeException("Erro de Execucao: classe nao encontrada: " + node->tipo_result.name);
+        }
+
+        auto objeto = criarInstanciaObjeto(node->tipo_result.name);
+
+        if (node->parametros.size() != it->second->campos.size()) {
+            throw RuntimeException("Erro de Execucao: quantidade de inicializadores invalida.");
+        }
+
+        size_t indice = 0;
+
+        for (const auto& campo : it->second->campos) {
+
+            node->parametros[indice]->accept(this);
+            auto campoObj = objeto->campos.find(campo.nome);
+
+            if (campoObj == objeto->campos.end() || !campoObj->second) {
+                throw RuntimeException("Erro de Execucao: campo sem armazenamento.");
+            }
+
+            campoObj->second->valor = m_ultimoValorExpr;
+            ++indice;
+        }
+        celulaAlocada->valor = objeto;
+    }
+
+    //Caso 2: new Pessoa*{...}
+    //Aloca uma celula que armazena um ponteiro
+    else {
+
+        if (node->parametros.size() > 1) {
+            throw RuntimeException("Erro de Execucao: inicializacao invalida de ponteiro.");
+        }
+
         if (!node->parametros.empty()) {
+
             node->parametros[0]->accept(this);
-            cel_var->valor = m_ultimoValorExpr;
+            celulaAlocada->valor = m_ultimoValorExpr;
+
         } else {
-            cel_var->valor = std::shared_ptr<Celula>{};
+            celulaAlocada->valor = std::shared_ptr<Celula>{};
         }
     }
 
-    cel_var->alocadaComNew = true; //Esta celula representa uma alocacao feita com new
-    m_ultimoValorExpr = cel_var;
+    celulaAlocada->alocadaComNew = true;
+    celulaAlocada->liberada = false;
+
+    //O resultado da expressao new é o endereco alocado
+    m_ultimoValorExpr = celulaAlocada;
 }
+
 
 void Interpreter::visit(DeleteStmtNode* node) {
 
@@ -834,8 +860,7 @@ void Interpreter::visit(DeleteStmtNode* node) {
     }
 
     //Localiza a celula que armazena o ponteiro.
-    std::shared_ptr<Celula> celulaPonteiro =
-        resolverLValue(node->expressao.get());
+    std::shared_ptr<Celula> celulaPonteiro = resolverLValue(node->expressao.get());
 
     if (!celulaPonteiro) {
         throw RuntimeException("Erro de Execucao: ponteiro invalido no comando 'delete'.");
@@ -865,15 +890,6 @@ void Interpreter::visit(DeleteStmtNode* node) {
 
     //Marca a celula como liberada
     alvo->liberada = true;
-
-    //Limpa o objeto ou ponteiro armazenado na celula liberada.
-    if (std::holds_alternative<std::shared_ptr<ObjectValue>>(alvo->valor)) {
-        alvo->valor = std::shared_ptr<ObjectValue>{};
-    } else if (std::holds_alternative<std::shared_ptr<Celula>>(alvo->valor)) {
-        alvo->valor = std::shared_ptr<Celula>{};
-    } else {
-        throw RuntimeException("Erro de Execucao: conteudo invalido na memoria alocada.");
-    }
 
     //O ponteiro utilizado no delete passa a ser nullptr
     celulaPonteiro->valor = std::shared_ptr<Celula>{};
