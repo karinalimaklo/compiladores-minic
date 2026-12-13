@@ -13,7 +13,7 @@ struct RotulosLaco {
 
 class TacGenerator : public ASTVisitor {
 public:
-    void gerar(ProgramNode* raiz);
+    ProgramaTAC gerar(ProgramNode* raiz);
 private:
     TAC* funcao_atual = nullptr;
     ProgramaTAC programa;
@@ -48,4 +48,12 @@ private:
     void visit(ExpressionStmtNode* node) override;
     void visit(NewExprNode* node) override;
     void visit(DeleteStmtNode* node) override;
+
+    //Utilitarias
+    Operand gerar_temporario(const DataType& tipo);
+    Operation verificar_op_binaria(BinaryOp operacao, const DataType& tipoOperandos);
+    Operation  verificar_op_unaria(UnaryOp operacao);
+    bool eh_aritmetico(BinaryOp op);
+    void gerar_condicao(ExpressionNode* expr, const Operand& rotulo_verdadeiro, const Operand& rotulo_falso);
+    void gerar_valor_booleano(ExpressionNode* expr);
 };
