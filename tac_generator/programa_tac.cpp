@@ -2,7 +2,7 @@
 #include "program_tac.hpp"
 
 bool ProgramaTAC::adicionar_funcao(TAC&& funcao) {
-    const std::string nome = funcao.ler_nome_funcao(); //copia: a funcao sera movida logo abaixo
+    const std::string nome = funcao.ler_nome_funcao(); 
 
     if (indice_funcoes.find(nome) != indice_funcoes.end()) {
         return false;
