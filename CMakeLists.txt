@@ -41,10 +41,16 @@ set(TAC_GENERATOR_SOURCES
     tac_generator/programa_tac.cpp
     tac_generator/tac_generator.cpp
     tac_generator/tac_printer.cpp
+    tac_generator/gerador_fluxo.cpp
 )
 
 set(TAC_INTERPRETER_SOURCES
     tac_interpreter/tac_interpreter.cpp
+)
+
+set(TAC_OPTIMIZER_SOURCES
+    tac_optimizer/available_expressions.cpp
+    tac_optimizer/tac_optimizer.cpp
 )
 
 # 3. Criar a biblioteca estática com o compilador completo
@@ -55,6 +61,7 @@ add_library(compiler_core STATIC
     ${INTERPRETER_SOURCES}
     ${TAC_GENERATOR_SOURCES}
     ${TAC_INTERPRETER_SOURCES}
+    ${TAC_OPTIMIZER_SOURCES}
 )
 
 # Indicar onde procurar as pastas de cabeçalhos (.hpp)
@@ -65,6 +72,7 @@ target_include_directories(compiler_core PUBLIC
     interpreter
     tac_generator
     tac_interpreter
+    tac_optimizer
 )
 
 # 4. Criar o executável da sua Suite de Testes
@@ -80,6 +88,24 @@ add_executable(testes_tac_interpreter
 )
 
 target_link_libraries(testes_tac_interpreter PRIVATE compiler_core)
+
+add_executable(testes_tac_optimizer
+    testes/tac_optimizer/testes_tac_optimizer.cpp
+)
+
+target_link_libraries(testes_tac_optimizer PRIVATE compiler_core)
+
+add_executable(runner_tac_optimizer
+    testes/tac_optimizer/runner_tac_optimizer.cpp
+)
+
+target_link_libraries(runner_tac_optimizer PRIVATE compiler_core)
+
+target_compile_definitions(
+    runner_tac_optimizer
+    PRIVATE
+    TAC_OPTIMIZER_TESTES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testes/tac_interpreter/casos"
+)
 
 # Runner de integracao TAC
 add_executable(runner_tac_interpreter
@@ -100,6 +126,22 @@ enable_testing()
 add_test(
     NAME testes_tac_interpreter
     COMMAND testes_tac_interpreter
+)
+
+add_test(
+    NAME testes_tac_optimizer
+    COMMAND testes_tac_optimizer
+)
+
+add_test(
+    NAME runner_tac_optimizer
+    COMMAND runner_tac_optimizer
+)
+
+set_tests_properties(
+    runner_tac_optimizer
+    PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 
 add_test(

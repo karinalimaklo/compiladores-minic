@@ -1,8 +1,10 @@
+#pragma once
+
 #include "tac.hpp"
-#include "program_tac.hpp"
-#include <vector>
+
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 enum class TipoFluxo {
     DesvioCondicional,
@@ -10,25 +12,27 @@ enum class TipoFluxo {
     SemDesvio,
     Retorno
 };
+
 struct Bloco {
-    int inicio;
-    int fim;
+    int inicio = 0;
+    int fim = -1;
     std::vector<int> predecessores;
     std::vector<int> sucessores;
 };
 
+//Construtor do grafo de fluxo de controle de uma funcao TAC
+//A classe apenas constroi e disponibiliza o grafo
 class GeradorFluxo {
 private:
     std::vector<Bloco> blocos;
-    int contador_bloco = 0;
-    int contador_inst = 0;
     std::unordered_map<std::string, int> rotulo_bloco;
-public:
-    GeradorFluxo (const TAC& tac);
+
     void gerar_blocos(const TAC& tac);
     void gerar_arestas(const TAC& tac);
-    TipoFluxo verificarDesvio(const quadruple& quad);
 
+public:
+    explicit GeradorFluxo(const TAC& tac);
 
+    TipoFluxo verificarDesvio(const quadruple& quad) const;
+    const std::vector<Bloco>& get_blocos() const;
 };
-
